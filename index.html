@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- titleとviewportはGAS側で設定されます -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Shippori Mincho', serif;
+            background-color: #f3f2e9;
+            background-image: url('https://www.transparenttextures.com/patterns/wood-pattern.png');
+        }
+        .karuta {
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            border: 2px solid #8B4513;
+            background-color: #fff8e1;
+            box-shadow: 4px 4px 8px rgba(0,0,0,0.2);
+            transition: all 0.2s ease-in-out;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem; /* Adjust font size for vertical text */
+            line-height: 1.8;
+        }
+        .karuta:hover {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 6px 6px 12px rgba(0,0,0,0.3);
+        }
+        .yomi-fuda-display {
+            background-color: rgba(255, 255, 255, 0.8);
+            border: 2px solid #a16207;
+            border-radius: 0.5rem;
+            min-height: 3rem;
+        }
+        .correct {
+            background-color: #a7f3d0;
+            border-color: #059669;
+            transform: scale(1.05);
+        }
+        .incorrect {
+            background-color: #fecaca;
+            border-color: #dc2626;
+            opacity: 0.7;
+        }
+        .disabled {
+            pointer-events: none;
+            opacity: 0.6;
+        }
+        .highscore-tab {
+            border-bottom: 3px solid transparent;
+            transition: border-color 0.3s;
+        }
+        .highscore-tab.active-tab {
+            border-color: #92400e; /* amber-800 */
+        }
+    </style>
+</head>
+<body class="bg-amber-50 text-gray-800 flex items-center justify-center min-h-screen p-4">
+
+    <div id="game-container" class="w-full max-w-4xl mx-auto p-6 bg-amber-100/70 rounded-xl shadow-2xl border-2 border-amber-800/50 backdrop-blur-sm">
+        
+        <header class="text-center mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-amber-900">百人一首 タイムアタック</h1>
+            <p class="text-amber-800 mt-2">10首正解するまでのタイムを競います。</p>
+        </header>
+
+        <main id="game-area" class="hidden">
+            <!-- ステータス表示エリア -->
+            <div id="status-bar" class="flex justify-between items-center mb-4 p-3 bg-amber-200/60 rounded-lg">
+                <div class="text-lg font-bold text-amber-900">
+                    正解数: <span id="correct-count-display">0</span> / 10
+                </div>
+                <div class="text-xl font-bold text-amber-900">
+                    タイム: <span id="timer-display">0.0</span> 秒
+                </div>
+            </div>
+
+            <!-- 読み札表示エリア -->
+            <div class="my-6 p-4 rounded-lg bg-amber-200/50 border border-amber-700/30">
+                <h2 class="text-lg font-semibold text-amber-900 mb-2 text-center">読み札（上の句）</h2>
+                <div id="yomi-fuda-display" class="p-4 text-center text-2xl md:text-3xl font-bold tracking-widest yomi-fuda-display flex items-center justify-center">
+                    <!-- 上の句がここに一文字ずつ表示される -->
+                </div>
+            </div>
+
+            <!-- 取り札表示エリア -->
+            <div id="tori-fuda-container" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6">
+                <!-- 取り札がここに表示される -->
+            </div>
+
+            <!-- メッセージエリア -->
+            <div id="message-area" class="text-center mt-6 text-2xl font-bold h-8">
+                <!-- 正解・不正解のメッセージが表示される -->
+            </div>
+        </main>
+
+        <div id="start-screen" class="text-center py-10">
+            <div id="difficulty-selection" class="flex justify-center gap-2 md:gap-4 mb-8">
+                <button data-difficulty="beginner" data-cards="4" class="difficulty-button bg-green-700 hover:bg-green-800 text-white font-bold py-3 px-5 md:px-6 rounded-lg shadow-md transition-colors text-base md:text-lg">初級 (4枚)</button>
+                <button data-difficulty="intermediate" data-cards="6" class="difficulty-button bg-amber-800 hover:bg-amber-900 text-white font-bold py-3 px-5 md:px-6 rounded-lg shadow-md transition-colors text-base md:text-lg">中級 (6枚)</button>
+                <button data-difficulty="advanced" data-cards="8" class="difficulty-button bg-red-800 hover:bg-red-900 text-white font-bold py-3 px-5 md:px-6 rounded-lg shadow-md transition-colors text-base md:text-lg">上級 (8枚)</button>
+            </div>
+
+            <div id="highscore-container" class="mt-8 w-full max-w-md mx-auto">
+                <h2 class="text-xl font-bold text-amber-900 mb-3">ハイスコアランキング</h2>
+                <div id="highscore-tabs" class="flex justify-center border-b-2 border-amber-800/20 mb-2">
+                    <button data-difficulty="beginner" class="highscore-tab active-tab px-4 py-2 font-bold text-green-800">初級</button>
+                    <button data-difficulty="intermediate" class="highscore-tab px-4 py-2 font-bold text-amber-900">中級</button>
+                    <button data-difficulty="advanced" class="highscore-tab px-4 py-2 font-bold text-red-800">上級</button>
+                </div>
+                <ol id="highscore-list" class="list-decimal list-inside bg-amber-200/50 p-4 rounded-lg text-amber-800 text-left min-h-[160px]">
+                </ol>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- ゲーム設定 ---
+        const QUESTIONS_TO_WIN = 10;
+
+        // --- データ：百人一首（GASから渡される） ---
+        // スプレッドシートから読み込んだデータで初期化される
+        let allPoems = <?!= JSON.stringify(poems) ?>;
+        let highScores = <?!= JSON.stringify(highScores || { beginner: [], intermediate: [], advanced: [] }) ?>;
+
+        // スプレッドシートにデータがない場合のフォールバック（デモデータ）
+        if (!allPoems || allPoems.length < QUESTIONS_TO_WIN) {
+            if (allPoems.length > 0) {
+                console.warn(`スプレッドシートの歌データが${allPoems.length}首しかありません。デモデータを使用します。`);
+            } else {
+                console.warn("スプレッドシートから歌データを読み込めませんでした。デモデータを使用します。");
+            }
+            allPoems = [
+                { id: 1, kami_no_ku: "秋の田の かりほの庵の 苫をあらみ", shimo_no_ku: "わが衣手は 露にぬれつつ", yomi: "あきのたの かりほのいほの とまをあらみ" },
+                { id: 2, kami_no_ku: "春すぎて 夏来にけらし 白妙の", shimo_no_ku: "衣ほすてふ 天の香具山", yomi: "はるすぎて なつきにけらし しろたへの" },
+                { id: 3, kami_no_ku: "あしびきの 山鳥の尾の しだり尾の", shimo_no_ku: "ながながし夜を ひとりかも寝む", yomi: "あしびきの やまどりのをの しだりをの" },
+                { id: 5, kami_no_ku: "奥山に 紅葉踏みわけ 鳴く鹿の", shimo_no_ku: "声きく時ぞ 秋はかなしき", yomi: "おくやまに もみぢふみわけ なくしかの" },
+                { id: 8, kami_no_ku: "わが庵は 都のたつみ しかぞ住む", shimo_no_ku: "世をうぢ山と 人はいふなり", yomi: "わがいほは みやこのたつみ しかぞすむ" },
+                { id: 11, kami_no_ku: "わたの原 八十島かけて 漕ぎ出でぬと", shimo_no_ku: "人には告げよ 海人の釣舟", yomi: "わたのはら やそしまかけて こぎいでぬと" },
+                { id: 15, kami_no_ku: "君がため 春の野に出でて 若菜つむ", shimo_no_ku: "わが衣手に 雪はふりつつ", yomi: "きみがため はるのにいでて わかなつむ" },
+                { id: 16, kami_no_ku: "立ち別れ いなばの山の 峰に生ふる", shimo_no_ku: "まつとし聞かば 今帰り来む", yomi: "たちわかれ いなばのやまの みねにおふる" },
+                { id: 17, kami_no_ku: "ちはやぶる 神代も聞かず 竜田川", shimo_no_ku: "からくれなゐに 水くくるとは", yomi: "ちはやぶる かみよもきかず たつたがは" },
+                { id: 22, kami_no_ku: "吹くからに 秋の草木の しをるれば", shimo_no_ku: "むべ山風を あらしといふらむ", yomi: "ふくからに あきのくさきの しをるれば" },
+                { id: 23, kami_no_ku: "月見れば ちぢに物こそ かなしけれ", shimo_no_ku: "わが身ひとつの 秋にはあらねど", yomi: "つきみれば ちぢにものこそ かなしけれ" },
+                { id: 24, kami_no_ku: "このたびは 幣も取りあへず 手向山", shimo_no_ku: "紅葉の錦 神のまにまに", yomi: "このたびは ぬさもとりあへず たむけやま" },
+            ];
+        }
+
+        // --- DOM要素 ---
+        const startScreen = document.getElementById('start-screen');
+        const gameArea = document.getElementById('game-area');
+        const difficultyButtons = document.querySelectorAll('.difficulty-button');
+        const yomiFudaDisplay = document.getElementById('yomi-fuda-display');
+        const toriFudaContainer = document.getElementById('tori-fuda-container');
+        const messageArea = document.getElementById('message-area');
+        const correctCountDisplay = document.getElementById('correct-count-display');
+        const timerDisplay = document.getElementById('timer-display');
+        const highscoreList = document.getElementById('highscore-list');
+        const highscoreTabs = document.querySelectorAll('.highscore-tab');
+
+        // --- ゲームの状態管理 ---
+        let cardsOnBoard = 6; // デフォルトは中級
+        let currentDifficulty = 'intermediate';
+        let currentPoem = null;
+        let readingInterval = null;
+        let remainingPoems = [...allPoems];
+        let correctCount = 0;
+        let startTime = 0;
+        let timerInterval = null;
+
+        // --- イベントリスナー ---
+        document.addEventListener('DOMContentLoaded', () => {
+            difficultyButtons.forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const difficulty = e.currentTarget.dataset.difficulty;
+                    const cards = parseInt(e.currentTarget.dataset.cards);
+                    startGame(difficulty, cards);
+                });
+            });
+
+            highscoreTabs.forEach(tab => {
+                tab.addEventListener('click', (e) => {
+                    const difficulty = e.currentTarget.dataset.difficulty;
+                    displayHighScores(difficulty);
+                });
+            });
+
+            // 初期表示
+            displayHighScores('beginner');
+        });
+
+        /**
+         * ゲームを開始する関数
+         */
+        function startGame(difficulty, cards) {
+            currentDifficulty = difficulty;
+            cardsOnBoard = cards;
+
+            startScreen.classList.add('hidden');
+            gameArea.classList.remove('hidden');
+            
+            // ゲーム状態のリセット
+            correctCount = 0;
+            correctCountDisplay.textContent = '0';
+            timerDisplay.textContent = '0.0';
+            remainingPoems = [...allPoems];
+            if(timerInterval) clearInterval(timerInterval);
+
+            // タイム計測開始
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 100);
+
+            nextTurn();
+        }
+
+        function updateTimer() {
+            const elapsedTime = (Date.now() - startTime) / 1000;
+            timerDisplay.textContent = elapsedTime.toFixed(1);
+        }
+
+        /**
+         * 次のターンに進む関数
+         */
+        function nextTurn() {
+            // 前のターンの状態をクリア
+            messageArea.textContent = '';
+            toriFudaContainer.innerHTML = '';
+            yomiFudaDisplay.textContent = '';
+            if (readingInterval) clearInterval(readingInterval);
+
+            // プレイする歌がなくなったら補充
+            if (remainingPoems.length === 0) {
+                console.log("すべての歌を使い切ったので、リストをリセットします。");
+                remainingPoems = [...allPoems];
+                return;
+            }
+
+            // 1. 正解の歌を選ぶ
+            const correctPoemIndex = Math.floor(Math.random() * remainingPoems.length);
+            currentPoem = remainingPoems.splice(correctPoemIndex, 1)[0];
+
+            // 2. ダミーの歌を選ぶ
+            const dummyPoems = allPoems
+                .filter(p => p.id !== currentPoem.id) // 正解の歌は除外
+                .sort(() => 0.5 - Math.random()) // シャッフルしてランダムに
+                .slice(0, cardsOnBoard - 1);
+
+            // 3. 札を混ぜて表示する
+            const cardsToDisplay = [currentPoem, ...dummyPoems].sort(() => 0.5 - Math.random());
+            
+            cardsToDisplay.forEach(poem => {
+                const cardElement = document.createElement('div');
+                cardElement.className = 'karuta h-48 w-32 p-3';
+                cardElement.textContent = poem.shimo_no_ku;
+                cardElement.dataset.poemId = poem.id;
+                cardElement.addEventListener('click', handleCardClick);
+                toriFudaContainer.appendChild(cardElement);
+            });
+
+            // 4. 歌の読み上げを開始する
+            readPoem(currentPoem.yomi);
+        }
+
+        /**
+         * 歌を1文字ずつ読み上げる（表示する）関数
+         * @param {string} yomiText - 読み上げるひらがなのテキスト
+         */
+        function readPoem(yomiText) {
+            let charIndex = 0;
+            yomiFudaDisplay.textContent = ' '; // 最初はスペースを入れて高さを確保
+            
+            readingInterval = setInterval(() => {
+                if (charIndex < yomiText.length) {
+                    yomiFudaDisplay.textContent += yomiText[charIndex];
+                    charIndex++;
+                } else {
+                    clearInterval(readingInterval); // 全て読み上げたら停止
+                }
+            }, 500); // 0.5秒ごとに1文字表示
+        }
+
+        /**
+         * 札がクリックされたときの処理
+         * @param {Event} event - クリックイベント
+         */
+        function handleCardClick(event) {
+            clearInterval(readingInterval); // 読み上げを停止
+            
+            const clickedCard = event.currentTarget;
+            const clickedPoemId = parseInt(clickedCard.dataset.poemId);
+            const isCorrect = clickedPoemId === currentPoem.id;
+
+            // 全ての札をクリック不可にする
+            const allCards = toriFudaContainer.querySelectorAll('.karuta');
+            allCards.forEach(card => card.classList.add('disabled'));
+
+            if (isCorrect) {
+                messageArea.textContent = '正解！';
+                messageArea.style.color = '#059669';
+                clickedCard.classList.add('correct');
+
+                correctCount++;
+                correctCountDisplay.textContent = correctCount;
+
+                if (correctCount >= QUESTIONS_TO_WIN) {
+                    // 1秒後にゲームクリア処理
+                    setTimeout(endGame, 1000);
+                } else {
+                    // 2秒後に次のターンへ
+                    setTimeout(nextTurn, 2000);
+                }
+            } else {
+                messageArea.textContent = `残念！正解は…`;
+                messageArea.style.color = '#dc2626';
+                clickedCard.classList.add('incorrect');
+                const correctCard = toriFudaContainer.querySelector(`[data-poem-id='${currentPoem.id}']`);
+                if (correctCard) {
+                    correctCard.classList.add('correct');
+                }
+            }
+
+            // 2-3秒後に次のターンへ
+            if (!isCorrect) {
+                setTimeout(nextTurn, 3000);
+            }
+        }
+        
+        /**
+         * ゲーム終了時の処理
+         */
+        function endGame() {
+            // タイマー停止
+            clearInterval(timerInterval);
+            const endTime = Date.now();
+            const clearTime = (endTime - startTime) / 1000;
+
+            // 結果表示
+            yomiFudaDisplay.textContent = 'ゲームクリア！';
+            messageArea.textContent = `クリアタイム: ${clearTime.toFixed(2)} 秒`;
+            timerDisplay.textContent = clearTime.toFixed(2); // 最終タイムを正確に表示
+
+            // ハイスコアか確認する
+            toriFudaContainer.innerHTML = `
+                <div class="col-span-full text-center p-8">
+                    <p class="text-xl text-amber-900 animate-pulse">ハイスコアか確認中...</p>
+                </div>
+            `;
+
+            google.script.run
+                .withSuccessHandler(handleScoreCheckResult)
+                .withFailureHandler(onCheckFailure)
+                .checkIfHighScore(clearTime.toFixed(2), currentDifficulty);
+        }
+
+        /** ハイスコア判定結果のハンドラ */
+        function handleScoreCheckResult(isHighScore) {
+            const clearTime = parseFloat(timerDisplay.textContent);
+
+            if (isHighScore) {
+                // ハイスコアの場合：名前入力フォームを表示
+                toriFudaContainer.innerHTML = `
+                    <div class="col-span-full text-center p-4 md:p-8">
+                        <h3 class="text-xl md:text-2xl mb-4 font-bold text-amber-900">ハイスコア達成！名前を登録</h3>
+                        <input type="text" id="player-name-input" placeholder="名前を入力 (10文字まで)" maxlength="10" class="p-2 rounded border border-amber-800 w-full max-w-xs text-center">
+                        <button id="submit-score-button" class="block w-full max-w-xs mx-auto mt-4 bg-amber-800 text-white font-bold py-3 px-6 rounded-lg hover:bg-amber-900 transition-colors">記録する</button>
+                    </div>
+                `;
+
+                document.getElementById('submit-score-button').addEventListener('click', () => {
+                    const nameInput = document.getElementById('player-name-input');
+                    const submitButton = document.getElementById('submit-score-button');
+                    const playerName = nameInput.value || '名無し';
+                    submitButton.disabled = true;
+                    submitButton.textContent = '送信中...';
+
+                    google.script.run
+                        .withSuccessHandler(onRecordSuccess)
+                        .withFailureHandler(onRecordFailure)
+                        .recordTime(clearTime.toFixed(2), playerName, currentDifficulty);
+                });
+            } else {
+                // ハイスコア圏外の場合：メッセージと戻るボタンを表示
+                const message = `記録完了: ${clearTime.toFixed(2)}秒 (ハイスコア圏外)`;
+                displayReturnButton(true, message);
+            }
+        }
+
+        function onRecordSuccess(message) {
+            console.log(message);
+            // サーバーからのメッセージをそのまま表示する
+            displayReturnButton(true, message);
+        }
+
+        function onRecordFailure(error) {
+            console.error('記録失敗:', error.message);
+            const failMessage = `記録に失敗しました。<br><span class="text-sm text-gray-600">${error.message}</span>`;
+            displayReturnButton(false, failMessage);
+        }
+
+        /** ハイスコア判定が失敗したときのハンドラ */
+        function onCheckFailure(error) {
+            console.error('ハイスコアの確認に失敗:', error.message);
+            const failMessage = `スコアの確認に失敗しました。<br><span class="text-sm text-gray-600">${error.message}</span>`;
+            displayReturnButton(false, failMessage);
+        }
+
+        /**
+         * 記録送信後の「最初の画面に戻る」ボタンを表示する
+         * @param {boolean} isSuccess - 記録が成功したかどうか
+         * @param {string} message - 表示するメッセージ
+         */
+        function displayReturnButton(isSuccess, message) {
+            const messageColorClass = isSuccess ? 'text-green-700' : 'text-red-700';
+            // isSuccessがtrueでも、メッセージに「圏外」が含まれる場合は通常の色にする
+            const finalColorClass = (isSuccess && message.includes('圏外')) ? 'text-amber-900' : messageColorClass;
+
+            const messageHtml = `<p class="text-xl ${finalColorClass} mb-6">${message}</p>`;
+
+            toriFudaContainer.innerHTML = `
+                <div class="col-span-full text-center p-8">
+                    ${messageHtml}
+                    <button id="return-to-start-button" class="bg-amber-800 text-white font-bold py-3 px-8 rounded-lg hover:bg-amber-900 transition-colors">最初の画面に戻る</button>
+                </div>
+            `;
+
+            document.getElementById('return-to-start-button').addEventListener('click', () => {
+                // ページをリロードせず、UIをリセットし、ハイスコアだけを再取得する
+                gameArea.classList.add('hidden');
+                startScreen.classList.remove('hidden');
+
+                google.script.run
+                    .withSuccessHandler(newHighScores => {
+                        highScores = newHighScores;
+                        displayHighScores(currentDifficulty); // 直前にプレイした難易度のタブを表示
+                    })
+                    .getHighScores();
+            });
+        }
+
+        function displayHighScores(difficulty) {
+            // タブのアクティブ状態を更新
+            highscoreTabs.forEach(tab => {
+                if (tab.dataset.difficulty === difficulty) {
+                    tab.classList.add('active-tab');
+                } else {
+                    tab.classList.remove('active-tab');
+                }
+            });
+
+            highscoreList.innerHTML = ''; // リストをクリア
+            const scores = highScores[difficulty] || [];
+
+            if (scores.length === 0) {
+                const li = document.createElement('li');
+                li.textContent = 'まだ記録がありません';
+                li.classList.add('list-none');
+                highscoreList.appendChild(li);
+            } else {
+                scores.forEach((score, index) => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `
+                        <span class="font-bold mr-2 w-10 inline-block">${index + 1}位:</span>
+                        <span class="font-normal inline-block w-32 truncate" title="${score.name}">${score.name}</span>
+                        <span class="font-bold">${score.time.toFixed(2)} 秒</span>`;
+                    highscoreList.appendChild(li);
+                });
+            }
+        }
+
+    </script>
+</body>
+</html>
